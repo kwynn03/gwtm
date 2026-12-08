@@ -1,5 +1,5 @@
 from .users import Users, UserGroups, Groups, UserActions
-from .instrument import Instrument, FootprintCCD
+from .instrument import Instrument, FootprintCCD, Observatory
 from .pointing import Pointing
 from .pointing_event import PointingEvent
 from .gw_alert import GWAlert
@@ -16,6 +16,7 @@ __all__ = [
     "UserActions",
     "Instrument",
     "FootprintCCD",
+    "Observatory",
     "Pointing",
     "PointingEvent",
     "GWAlert",

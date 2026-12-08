@@ -21,6 +21,22 @@ class FootprintUnit(str, Enum):
     arcsec = "arcsec"
 
 
+class ObservatorySchema(BaseModel):
+    """Schema for returning the observatory site an instrument is at."""
+
+    id: int = Field(..., description="Unique identifier for the observatory")
+    name: str = Field(..., description="Name of the observatory")
+    latitude: float = Field(..., description="Latitude in degrees, north positive")
+    longitude: float = Field(
+        ..., description="Longitude in degrees, east positive (-180 to 180)"
+    )
+    elevation: Optional[float] = Field(
+        None, description="Elevation in metres above sea level"
+    )
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class InstrumentSchema(BaseModel):
     """Schema for returning an instrument."""
 
@@ -41,6 +57,10 @@ class InstrumentSchema(BaseModel):
     num_pointings: Optional[int] = Field(
         None,
         description="Number of completed pointings (only included when reporting_only=true)",
+    )
+    observatory: Optional[ObservatorySchema] = Field(
+        None,
+        description="Observatory site; null for space instruments and multi-site networks",
     )
 
     model_config = ConfigDict(from_attributes=True, use_enum_values=False)

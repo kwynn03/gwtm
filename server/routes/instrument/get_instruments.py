@@ -42,46 +42,23 @@ async def get_instruments(
     Returns a list of instrument objects
     """
     if reporting_only:
-        # Special query for reporting instruments (matching Flask logic)
+        # Special query for reporting instruments (matching Flask logic). Whole
+        # Instrument rows (grouped by primary key, which Postgres allows) so the
+        # observatory relationship loads as it does for the plain listing.
         query = (
-            db.query(
-                Instrument.id,
-                Instrument.instrument_name,
-                Instrument.nickname,
-                Instrument.instrument_type,
-                Instrument.datecreated,
-                Instrument.submitterid,
-                func.count(Pointing.id).label("num_pointings"),
-            )
+            db.query(Instrument, func.count(Pointing.id).label("num_pointings"))
             .join(Pointing, Instrument.id == Pointing.instrumentid)
             .join(PointingEvent, PointingEvent.pointingid == Pointing.id)
             .filter(Pointing.status == PointingStatus.completed)
-            .group_by(
-                Instrument.id,
-                Instrument.instrument_name,
-                Instrument.nickname,
-                Instrument.instrument_type,
-                Instrument.datecreated,
-                Instrument.submitterid,
-            )
+            .group_by(Instrument.id)
             .order_by(func.count(Pointing.id).desc())
         )
 
-        results = query.all()
-
-        # Convert to InstrumentSchema objects with num_pointings
         instruments = []
-        for result in results:
-            instrument_dict = {
-                "id": result.id,
-                "instrument_name": result.instrument_name,
-                "nickname": result.nickname,
-                "instrument_type": result.instrument_type,
-                "datecreated": result.datecreated,
-                "submitterid": result.submitterid,
-                "num_pointings": result.num_pointings,
-            }
-            instruments.append(InstrumentSchema(**instrument_dict))
+        for instrument, num_pointings in query.all():
+            schema = InstrumentSchema.model_validate(instrument)
+            schema.num_pointings = num_pointings
+            instruments.append(schema)
 
         return instruments
 

@@ -50,6 +50,31 @@ class TestInstrumentAPI:
         assert instruments[0]["instrument_name"] == "Test Optical Telescope"
         assert instruments[0]["nickname"] == "TOT"
 
+    def test_get_instrument_includes_observatory(self):
+        """Instruments carry an observatory field; the test instruments have none."""
+        response = requests.get(
+            self.get_url("/instruments?id=1"), headers={"api_token": self.admin_token}
+        )
+        assert response.status_code == status.HTTP_200_OK
+        instrument = response.json()[0]
+        assert "observatory" in instrument
+        assert instrument["observatory"] is None
+
+    def test_get_reporting_instruments(self):
+        """reporting_only counts completed pointings and still includes the observatory."""
+        response = requests.get(
+            self.get_url("/instruments?reporting_only=true"),
+            headers={"api_token": self.admin_token},
+        )
+        assert response.status_code == status.HTTP_200_OK
+        instruments = response.json()
+        # Completed pointings 1 and 3 belong to instruments 1 and 3 and have events
+        assert {inst["id"] for inst in instruments} == {1, 3}
+        for inst in instruments:
+            assert inst["num_pointings"] >= 1
+            assert inst["instrument_name"]
+            assert "observatory" in inst
+
     def test_get_instruments_by_ids(self):
         """Test getting multiple instruments by IDs."""
         response = requests.get(
