@@ -392,6 +392,11 @@
 							</tbody>
 						</table>
 					</div>
+					<p class="text-xs text-gray-500">
+						<strong>Declination limits</strong> come from the observatory's location (all its sites,
+						for a network) and an assumed minimum altitude of 30°. Individual telescopes may differ,
+						so the limits may not match yours exactly.
+					</p>
 				{/if}
 				<p class="text-xs text-gray-500">
 					{table.pointings.length}

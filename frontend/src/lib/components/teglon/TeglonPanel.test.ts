@@ -133,6 +133,15 @@ describe('TeglonPanel', () => {
 		expect(screen.queryByRole('columnheader', { name: 'Dist (Mpc)' })).toBeNull();
 	});
 
+	it('notes how declination limits are worked out under the table', async () => {
+		mocked.table.mockResolvedValue({ status: 200, data: TABLE });
+		render(TeglonPanel, { graceid: 'S1' });
+		await chooseInstrumentAndRequest();
+		expect(await screen.findByText('F1')).toBeTruthy();
+		expect(screen.getByText('Declination limits')).toBeTruthy();
+		expect(screen.getByText(/minimum altitude of 30°/)).toBeTruthy();
+	});
+
 	it('polls a setup run and shows the table when it finishes', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		mocked.table
