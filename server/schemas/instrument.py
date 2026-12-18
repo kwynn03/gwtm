@@ -22,16 +22,35 @@ class FootprintUnit(str, Enum):
 
 
 class ObservatorySchema(BaseModel):
-    """Schema for returning the observatory site an instrument is at."""
+    """Schema for returning the site, or network of sites, an instrument is at."""
 
     id: int = Field(..., description="Unique identifier for the observatory")
     name: str = Field(..., description="Name of the observatory")
-    latitude: float = Field(..., description="Latitude in degrees, north positive")
-    longitude: float = Field(
-        ..., description="Longitude in degrees, east positive (-180 to 180)"
+    latitude: Optional[float] = Field(
+        None, description="Latitude in degrees, north positive; null for a network"
+    )
+    longitude: Optional[float] = Field(
+        None,
+        description=(
+            "Longitude in degrees, east positive (-180 to 180); null for a network"
+        ),
     )
     elevation: Optional[float] = Field(
         None, description="Elevation in metres above sea level"
+    )
+    min_dec: float = Field(
+        -90.0,
+        description=(
+            "Southernmost declination observable, in degrees;"
+            " for a network, from any of its sites"
+        ),
+    )
+    max_dec: float = Field(
+        90.0,
+        description=(
+            "Northernmost declination observable, in degrees;"
+            " for a network, from any of its sites"
+        ),
     )
 
     model_config = ConfigDict(from_attributes=True)
@@ -60,7 +79,7 @@ class InstrumentSchema(BaseModel):
     )
     observatory: Optional[ObservatorySchema] = Field(
         None,
-        description="Observatory site; null for space instruments and multi-site networks",
+        description="Observatory site or network of sites; null for space instruments",
     )
 
     model_config = ConfigDict(from_attributes=True, use_enum_values=False)

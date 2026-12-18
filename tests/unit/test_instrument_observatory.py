@@ -6,7 +6,23 @@ from server.core.enums.instrumenttype import InstrumentType
 from server.schemas.instrument import InstrumentSchema
 
 PALOMAR = SimpleNamespace(
-    id=1, name="Palomar Observatory", latitude=33.3567, longitude=-116.8633, elevation=1706.0
+    id=1,
+    name="Palomar Observatory",
+    latitude=33.3567,
+    longitude=-116.8633,
+    elevation=1706.0,
+    min_dec=-26.64,
+    max_dec=90.0,
+)
+
+KMTNET = SimpleNamespace(
+    id=2,
+    name="KMTNet",
+    latitude=None,
+    longitude=None,
+    elevation=None,
+    min_dec=-90.0,
+    max_dec=29.83,
 )
 
 
@@ -32,11 +48,13 @@ def test_instrument_includes_its_observatory():
         "latitude": 33.3567,
         "longitude": -116.8633,
         "elevation": 1706.0,
+        "min_dec": -26.64,
+        "max_dec": 90.0,
     }
 
 
 def test_instrument_without_an_observatory_has_null():
-    # Space instruments and multi-site networks have no observatory
+    # Space instruments have no observatory
     data = InstrumentSchema.model_validate(instrument(id=13, observatory=None)).model_dump()
     assert data["observatory"] is None
 
@@ -45,3 +63,11 @@ def test_observatory_elevation_is_optional():
     site = SimpleNamespace(**{**vars(PALOMAR), "elevation": None})
     data = InstrumentSchema.model_validate(instrument(observatory=site)).model_dump()
     assert data["observatory"]["elevation"] is None
+
+
+def test_network_has_no_location_but_a_dec_range():
+    inst = instrument(id=95, observatory=KMTNET)
+    data = InstrumentSchema.model_validate(inst).model_dump()
+    obs = data["observatory"]
+    assert (obs["latitude"], obs["longitude"], obs["elevation"]) == (None, None, None)
+    assert (obs["min_dec"], obs["max_dec"]) == (-90.0, 29.83)

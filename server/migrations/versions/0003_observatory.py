@@ -1,9 +1,11 @@
 """Add the observatory table and instrument.observatory_id.
 
-An observatory is a ground-based site (name, latitude, longitude, elevation).
-observatory_id is nullable: space instruments and networks spread over several
-sites have none. Adding a nullable column is safe while the previous release is
-still serving.
+An observatory is a ground-based site (name, latitude, longitude, elevation)
+with the declination range it can observe (min_dec, max_dec; default -90 to 90).
+A network spread over several sites is also an observatory: its location is
+null and its declination range covers all its sites together.
+observatory_id is nullable: space instruments have none. Adding a nullable
+column is safe while the previous release is still serving.
 
 Generated with autogenerate, then trimmed: it also proposed altering five enum
 columns (instrument_type, pointing status/band/depth_unit, gw_candidate
@@ -31,9 +33,11 @@ def upgrade():
         "observatory",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(length=128), nullable=False),
-        sa.Column("latitude", sa.Float(), nullable=False),
-        sa.Column("longitude", sa.Float(), nullable=False),
+        sa.Column("latitude", sa.Float(), nullable=True),
+        sa.Column("longitude", sa.Float(), nullable=True),
         sa.Column("elevation", sa.Float(), nullable=True),
+        sa.Column("min_dec", sa.Float(), server_default="-90", nullable=False),
+        sa.Column("max_dec", sa.Float(), server_default="90", nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("name"),
         schema="public",

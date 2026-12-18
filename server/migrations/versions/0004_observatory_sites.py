@@ -5,9 +5,17 @@ dataset (https://www.datastro.eu/explore/dataset/eso-astronomical-observatory-si
 given there to the nearest arcminute or so. Three sites are not in it and were supplied
 by the GWTM team. Names are tidied; the source row is noted against each site.
 
+Each site's declination range is what it sees above MIN_ALTITUDE at transit:
+lat - (90 - MIN_ALTITUDE) to lat + (90 - MIN_ALTITUDE), clipped to -90..90.
+
+Networks spread over several sites get a row of their own with no location; their
+declination range covers all their sites together (the widest range available).
+Network membership and the latitudes of sites without a row are checked against
+the sources noted against each.
+
 Instruments are linked by id, as in prod (checked against prod's public instrument
 list). Ids missing from a database (e.g. a local copy older than prod) match no rows.
-Space instruments and networks spread over several sites stay null.
+Space instruments stay null.
 
 Revision ID: 0004_observatory_sites
 Revises: 0003_observatory
@@ -81,6 +89,67 @@ SITES = [
     ("H.E.S.S. site, Khomas Highland", -23.271667, 16.5, 1800.0),
 ]
 
+# Lowest altitude (degrees) a site observes at; 30 degrees is airmass 2.
+MIN_ALTITUDE = 30.0
+
+# Sites that only networks use, with no observatory row of their own: latitude
+NETWORK_SITE_LATITUDES = {
+    # Harlan J. Smith Telescope, 30.6716 N (PDS gbo.ast.sawyer.spectra metadata)
+    "McDonald Observatory": 30.6716,
+    # IAC: 28 18' 00" N
+    "Teide Observatory": 28.30,
+    # Telescope Live site page: 30.4725 S
+    "El Sauce Observatory": -30.4725,
+    # MASTER-URAL, Kourovka: +57 02' 13" (Lipunov et al. 2011, arXiv:1111.6904)
+    "Kourovka Observatory": 57.037,
+    # Skynet site listing for PROMPT-USASK: 52.085 N
+    "Sleaford Observatory": 52.085,
+}
+
+# network name -> its sites, each a name in SITES or NETWORK_SITE_LATITUDES.
+# Only the most northern and most southern sites set the range: any site north of
+# +30 reaches dec +90, and any south of -30 reaches -90. Sites between those are
+# noted but left out where we have no checked latitude for them.
+NETWORKS = {
+    # 1 m telescopes (lco.global/about)
+    "Las Cumbres Observatory 1 m network": [
+        "Cerro Tololo Inter-American Observatory",
+        "South African Astronomical Observatory, Sutherland",
+        "Siding Spring Observatory",
+        "McDonald Observatory",
+        "Teide Observatory",
+    ],
+    # 2 m Faulkes Telescopes North (Haleakala) and South (Siding Spring)
+    "Las Cumbres Observatory 2 m network": [
+        "Haleakalā Observatory",
+        "Siding Spring Observatory",
+    ],
+    # Also Tunka, Amur, Kislovodsk, Tavrida, OAFA (Argentina) and the Canaries, all
+    # between Kourovka and SAAO
+    "MASTER Global Robotic Net": [
+        "Kourovka Observatory",
+        "South African Astronomical Observatory, Sutherland",
+    ],
+    # GOTO-North (La Palma) and GOTO-South (Siding Spring, since 2023)
+    "GOTO": ["Roque de los Muchachos Observatory", "Siding Spring Observatory"],
+    # Also Mauna Loa, south of Haleakala
+    "ATLAS": [
+        "Haleakalā Observatory",
+        "El Sauce Observatory",
+        "South African Astronomical Observatory, Sutherland",
+        "Teide Observatory",
+    ],
+    # KMTC, KMTS, KMTA
+    "KMTNet": [
+        "Cerro Tololo Inter-American Observatory",
+        "South African Astronomical Observatory, Sutherland",
+        "Siding Spring Observatory",
+    ],
+    # PROMPT telescopes at CTIO, Meckering (Western Australia) and USask; Meckering
+    # is south of -30 like CTIO, so it is left out
+    "DLT40": ["Cerro Tololo Inter-American Observatory", "Sleaford Observatory"],
+}
+
 # observatory name -> instrument ids
 INSTRUMENTS = {
     "Palomar Observatory": [44, 47, 76, 91],  # Gattini, ZTF, ZTF_approx, WINTER
@@ -116,7 +185,23 @@ INSTRUMENTS = {
     "Higashi-Hiroshima Observatory": [61],  # Kanata-HONIR
     "Nishi-Harima Astronomical Observatory": [63],  # Nayuta-NIC
     "H.E.S.S. site, Khomas Highland": [55],  # H.E.S.S.
+    "Las Cumbres Observatory 1 m network": [9],  # Sinistro
+    "Las Cumbres Observatory 2 m network": [56, 96],  # Spectral, MuSCAT
+    "MASTER Global Robotic Net": [102, 103, 104, 105],  # MASTER x4
+    "GOTO": [93],  # GOTO
+    "ATLAS": [85],  # ATLAS
+    "KMTNet": [95],  # KMTNet
+    "DLT40": [10],  # DLT40
 }
+
+
+def dec_range(latitudes):
+    """Declinations seen above MIN_ALTITUDE from any of these latitudes."""
+    reach = 90.0 - MIN_ALTITUDE
+    return (
+        round(max(-90.0, min(latitudes) - reach), 2),
+        round(min(90.0, max(latitudes) + reach), 2),
+    )
 
 
 observatory = sa.table(
@@ -125,18 +210,38 @@ observatory = sa.table(
     sa.column("latitude", sa.Float),
     sa.column("longitude", sa.Float),
     sa.column("elevation", sa.Float),
+    sa.column("min_dec", sa.Float),
+    sa.column("max_dec", sa.Float),
     schema="public",
 )
 
 
+def rows():
+    for name, lat, lon, el in SITES:
+        min_dec, max_dec = dec_range([lat])
+        yield {
+            "name": name,
+            "latitude": lat,
+            "longitude": lon,
+            "elevation": el,
+            "min_dec": min_dec,
+            "max_dec": max_dec,
+        }
+    latitudes = {n: lat for n, lat, *_ in SITES} | NETWORK_SITE_LATITUDES
+    for name, sites in NETWORKS.items():
+        min_dec, max_dec = dec_range([latitudes[site] for site in sites])
+        yield {
+            "name": name,
+            "latitude": None,
+            "longitude": None,
+            "elevation": None,
+            "min_dec": min_dec,
+            "max_dec": max_dec,
+        }
+
+
 def upgrade():
-    op.bulk_insert(
-        observatory,
-        [
-            {"name": n, "latitude": lat, "longitude": lon, "elevation": el}
-            for n, lat, lon, el in SITES
-        ],
-    )
+    op.bulk_insert(observatory, list(rows()))
     conn = op.get_bind()
     link = sa.text(
         "UPDATE public.instrument SET observatory_id ="
@@ -148,7 +253,7 @@ def upgrade():
 
 
 def downgrade():
-    names = [n for n, *_ in SITES]
+    names = [n for n, *_ in SITES] + list(NETWORKS)
     conn = op.get_bind()
     conn.execute(
         sa.text(
